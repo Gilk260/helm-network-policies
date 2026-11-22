@@ -1,0 +1,27 @@
+nodeCIDRs:
+  - 192.168.1.10/32
+namespaces:
+  default: {}
+  cert-manager:
+    apiServer: true
+    fromNodes: [10250]
+    internet: [53, 80, 443]
+    toNamespaces:
+      - namespace: traefik
+        ports: [8000, 8443]
+  traefik:
+    apiServer: true
+    fromAllNamespaces: [8000, 8443]
+    fromCIDRs:
+      - cidrs: [0.0.0.0/0]
+        ports: [8000, 8443]
+  homebox:
+    fromTraefik: [7745]
+  monitoring:
+    fromCIDRs:
+      - cidrs: nodeCIDRs
+        ports: [2055]
+        protocol: UDP
+  victoria-metrics:
+    apiServer: true
+    allClusterEgress: true

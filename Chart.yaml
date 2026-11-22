@@ -1,0 +1,16 @@
+apiVersion: v2
+name: network-policies
+description: Default-deny NetworkPolicies with explicit per-namespace allows
+type: application
+version: 0.1.0
+
+home: https://github.com/Gilk260/helm-network-policies
+
+maintainers:
+  - name: Gilk
+    email: Gilk260@gmail.com
+
+keywords:
+  - networkpolicy
+  - security
+  - default-deny

@@ -1,0 +1,320 @@
+{{- $root := . -}}
+{{- $traefikNs := .Values.traefik.namespace -}}
+{{- range $ns, $cfg := .Values.namespaces }}
+{{- $cfg = $cfg | default dict }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: {{ $ns }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: {{ $ns }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - {{- include "netpol.nsSelector" "kube-system" | nindent 10 }}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-same-namespace
+  namespace: {{ $ns }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-monitoring
+  namespace: {{ $ns }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - {{- include "netpol.nsSelector" $root.Values.monitoring.namespace | nindent 10 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-acme-solver
+  namespace: {{ $ns }}
+spec:
+  podSelector:
+    matchLabels:
+      acme.cert-manager.io/http01-solver: "true"
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - {{- include "netpol.nsSelector" $traefikNs | nindent 10 }}
+      ports:
+        - protocol: TCP
+          port: 8089
+{{- if $cfg.fromTraefik }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-traefik
+  namespace: {{ $ns }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - {{- include "netpol.nsSelector" $traefikNs | nindent 10 }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $root.Values.traefik.selector | nindent 14 }}
+      ports:
+        {{- include "netpol.ports" (list $cfg.fromTraefik) | indent 8 }}
+{{- end }}
+{{- range $cfg.fromNamespaces }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-ns-{{ .namespace }}
+  namespace: {{ $ns }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - {{- include "netpol.nsSelector" .namespace | nindent 10 }}
+      ports:
+        {{- include "netpol.ports" (list .ports) | indent 8 }}
+{{- end }}
+{{- if $cfg.fromAllNamespaces }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-all-namespaces
+  namespace: {{ $ns }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector: {}
+      ports:
+        {{- include "netpol.ports" (list $cfg.fromAllNamespaces) | indent 8 }}
+{{- end }}
+{{- if $cfg.fromNodes }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-webhooks-from-apiserver
+  namespace: {{ $ns }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        {{- range $root.Values.nodeCIDRs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        {{- include "netpol.ports" (list $cfg.fromNodes) | indent 8 }}
+{{- end }}
+{{- range $i, $r := $cfg.fromCIDRs }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-cidrs-{{ $i }}
+  namespace: {{ $ns }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        {{- range (include "netpol.cidrs" (list $root $r.cidrs) | fromYamlArray) }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        {{- include "netpol.ports" (list $r.ports $r.protocol) | indent 8 }}
+{{- end }}
+{{- range $cfg.toNamespaces }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-to-ns-{{ .namespace }}
+  namespace: {{ $ns }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - {{- include "netpol.nsSelector" .namespace | nindent 10 }}
+      ports:
+        {{- include "netpol.ports" (list .ports) | indent 8 }}
+{{- end }}
+{{- range $i, $r := $cfg.toCIDRs }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-to-cidrs-{{ $i }}
+  namespace: {{ $ns }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        {{- range (include "netpol.cidrs" (list $root $r.cidrs) | fromYamlArray) }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        {{- include "netpol.ports" (list $r.ports $r.protocol) | indent 8 }}
+{{- end }}
+{{- if $cfg.apiServer }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-to-apiserver
+  namespace: {{ $ns }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        {{- range $root.Values.nodeCIDRs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ $root.Values.apiServerPort }}
+{{- end }}
+{{- if $cfg.internet }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-to-internet
+  namespace: {{ $ns }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- toYaml $root.Values.privateCIDRs | nindent 14 }}
+      ports:
+        {{- include "netpol.ports" (list $cfg.internet) | indent 8 }}
+        {{- if has "53" (toStrings $cfg.internet) }}
+        - protocol: UDP
+          port: 53
+        {{- end }}
+{{- end }}
+{{- if $cfg.allClusterEgress }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-to-all-pods
+  namespace: {{ $ns }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector: {}
+{{- end }}
+{{- if eq $ns $traefikNs }}
+{{- range $backendNs, $backendCfg := $root.Values.namespaces }}
+{{- if and $backendCfg $backendCfg.fromTraefik }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-to-backend-{{ $backendNs }}
+  namespace: {{ $ns }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml $root.Values.traefik.selector | nindent 6 }}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - {{- include "netpol.nsSelector" $backendNs | nindent 10 }}
+      ports:
+        {{- include "netpol.ports" (list $backendCfg.fromTraefik) | indent 8 }}
+{{- end }}
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-to-acme-solvers
+  namespace: {{ $ns }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml $root.Values.traefik.selector | nindent 6 }}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              acme.cert-manager.io/http01-solver: "true"
+      ports:
+        - protocol: TCP
+          port: 8089
+{{- end }}
+{{- end }}

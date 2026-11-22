@@ -1,0 +1,40 @@
+# -- Node addresses. Used for API server egress and for webhook calls coming from
+# the API server on another node. Prefer node /32s over a whole LAN.
+nodeCIDRs: []
+
+# -- API server port on the nodes. Egress targets nodeCIDRs on this port, not the
+# `kubernetes` Service IP: kube-router evaluates policies after DNAT.
+apiServerPort: 6443
+
+# -- Ranges excluded from `internet` egress, so pods cannot reach the LAN.
+privateCIDRs:
+  - 10.0.0.0/8
+  - 172.16.0.0/12
+  - 192.168.0.0/16
+
+traefik:
+  # -- Namespace of the ingress controller (source of `fromTraefik`).
+  namespace: traefik
+  # -- Labels selecting the ingress controller pods.
+  selector:
+    app.kubernetes.io/name: traefik
+
+monitoring:
+  # -- Namespace of the metrics scraper, allowed to reach every listed namespace.
+  namespace: victoria-metrics
+
+# -- Namespaces to isolate, as a map of namespace name to options. Every listed
+# namespace gets default-deny plus DNS, same-namespace, monitoring and ACME
+# solver allows. Options:
+# `fromTraefik: [ports]`,
+# `fromNamespaces: [{namespace, ports}]`,
+# `fromAllNamespaces: [ports]`,
+# `fromNodes: [ports]` (API server webhooks),
+# `fromCIDRs: [{cidrs, ports, protocol}]`,
+# `toNamespaces: [{namespace, ports}]`,
+# `toCIDRs: [{cidrs, ports, protocol}]` (`cidrs: nodeCIDRs` reuses that list),
+# `apiServer: true`,
+# `internet: [ports]` (0.0.0.0/0 minus privateCIDRs),
+# `allClusterEgress: true`.
+# Only list a namespace once it exists: a policy in a missing namespace fails the sync.
+namespaces: {}
