@@ -1,0 +1,39 @@
+{{ template "chart.header" . }}
+
+{{ template "chart.deprecationWarning" . }}
+
+{{ template "chart.badgesSection" . }}
+
+{{ template "chart.description" . }}
+
+{{ template "chart.homepageLine" . }}
+
+## Usage
+
+Consumed from git by tag (no Helm repository). Argo CD source:
+
+```yaml
+repoURL: https://github.com/Gilk260/helm-network-policies
+path: .
+targetRevision: v{{ template "chart.version" . }}
+```
+
+Enforcement relies on the cluster's NetworkPolicy controller (the K3s embedded
+kube-router by default). With `--disable-network-policy`, every policy is a no-op.
+
+## Design notes
+
+- API server egress targets `nodeCIDRs:apiServerPort`: policies are evaluated after DNAT,
+  so a rule on the `kubernetes` Service IP never matches.
+- Traffic entering through a hostPort is DNATed to the pod, so in-cluster callers reach
+  the pod port (use `fromAllNamespaces` / `toNamespaces`), not the node address.
+- A pod can always talk to its own node (kubelet probes); webhooks called from the API
+  server on another node need `fromNodes`.
+
+{{ template "chart.maintainersSection" . }}
+
+{{ template "chart.valuesSection" . }}
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
