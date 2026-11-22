@@ -1,0 +1,90 @@
+suite: network policies
+templates:
+  - templates/policies.yaml
+tests:
+  - it: renders nothing without namespaces
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: gives every listed namespace the five base policies
+    set:
+      namespaces:
+        homebox: {}
+    asserts:
+      - hasDocuments:
+          count: 5
+      - matchRegex:
+          path: metadata.name
+          pattern: ^(default-deny-all|allow-dns|allow-same-namespace|allow-from-monitoring|allow-acme-solver)$
+      - equal:
+          path: metadata.namespace
+          value: homebox
+
+  - it: renders UDP 53 when internet includes 53 (values are float64)
+    set:
+      namespaces:
+        cert-manager:
+          internet: [53, 443]
+    documentSelector:
+      path: metadata.name
+      value: allow-to-internet
+    asserts:
+      - contains:
+          path: spec.egress[0].ports
+          content:
+            protocol: UDP
+            port: 53
+      - contains:
+          path: spec.egress[0].ports
+          content:
+            protocol: TCP
+            port: 443
+
+  - it: prefixes generated namespace policies so they cannot collide
+    set:
+      namespaces:
+        ntfy:
+          fromNamespaces:
+            - namespace: monitoring
+              ports: [80]
+    documentSelector:
+      path: metadata.name
+      value: allow-from-ns-monitoring
+    asserts:
+      - equal:
+          path: spec.ingress[0].ports[0].port
+          value: 80
+
+  - it: derives traefik egress from fromTraefik
+    set:
+      namespaces:
+        traefik: {}
+        homebox:
+          fromTraefik: [7745]
+    documentSelector:
+      path: metadata.name
+      value: allow-to-backend-homebox
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: traefik
+      - equal:
+          path: spec.egress[0].ports[0].port
+          value: 7745
+
+  - it: resolves cidrs nodeCIDRs to the node list
+    set:
+      nodeCIDRs: [192.168.1.10/32]
+      namespaces:
+        monitoring:
+          toCIDRs:
+            - cidrs: nodeCIDRs
+              ports: [443]
+    documentSelector:
+      path: metadata.name
+      value: allow-to-cidrs-0
+    asserts:
+      - equal:
+          path: spec.egress[0].to[0].ipBlock.cidr
+          value: 192.168.1.10/32
