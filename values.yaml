@@ -36,5 +36,14 @@ monitoring:
 # `apiServer: true`,
 # `internet: [ports]` (0.0.0.0/0 minus privateCIDRs),
 # `allClusterEgress: true`.
+# Every rule applies to the whole namespace unless it carries a `podSelector`
+# (a label selector: `matchLabels` / `matchExpressions`), which limits it to the
+# matching pods. List items (`fromNamespaces`, `fromCIDRs`, `toNamespaces`,
+# `toCIDRs`) take `podSelector` directly. The ports and boolean options also take a
+# map of named rules, `{<name>: {ports, protocol, podSelector}}` (booleans: only
+# `podSelector`), rendered as one policy per name; in that form, omitting `ports`
+# opens every port and protocol. Example: `internet: {web: {ports: [443],
+# podSelector: {matchExpressions: [{key: app, operator: NotIn, values: [torrent]}]}}}`.
+# Policies add up: a namespace-wide rule cannot be narrowed by a pod-scoped one.
 # Only list a namespace once it exists: a policy in a missing namespace fails the sync.
 namespaces: {}

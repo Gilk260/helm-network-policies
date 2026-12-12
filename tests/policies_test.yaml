@@ -88,3 +88,156 @@ tests:
       - equal:
           path: spec.egress[0].to[0].ipBlock.cidr
           value: 192.168.1.10/32
+
+  - it: keeps a legacy rule namespace-wide
+    set:
+      namespaces:
+        media:
+          internet: [443]
+    documentSelector:
+      path: metadata.name
+      value: allow-to-internet
+    asserts:
+      - equal:
+          path: spec.podSelector
+          value: {}
+
+  - it: scopes a named rule to its podSelector
+    set:
+      namespaces:
+        media:
+          internet:
+            i2p:
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: qbittorrent
+    documentSelector:
+      path: metadata.name
+      value: allow-to-internet-i2p
+    asserts:
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: qbittorrent
+      - notExists:
+          path: spec.egress[0].ports
+
+  - it: renders a namespace-wide and a pod-scoped rule side by side
+    set:
+      namespaces:
+        media:
+          internet:
+            web:
+              ports: [443]
+            i2p:
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: qbittorrent
+    asserts:
+      - hasDocuments:
+          count: 7
+      - equal:
+          path: spec.podSelector
+          value: {}
+        documentSelector:
+          path: metadata.name
+          value: allow-to-internet-web
+      - equal:
+          path: spec.egress[0].ports
+          value:
+            - protocol: TCP
+              port: 443
+        documentSelector:
+          path: metadata.name
+          value: allow-to-internet-web
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: qbittorrent
+        documentSelector:
+          path: metadata.name
+          value: allow-to-internet-i2p
+
+  - it: scopes boolean rules with the map form
+    set:
+      nodeCIDRs: [192.168.1.10/32]
+      namespaces:
+        homepage:
+          apiServer:
+            ui:
+              podSelector:
+                matchLabels:
+                  app: homepage
+    documentSelector:
+      path: metadata.name
+      value: allow-to-apiserver-ui
+    asserts:
+      - equal:
+          path: spec.podSelector.matchLabels.app
+          value: homepage
+
+  - it: suffixes pod-scoped list items so they do not collide
+    set:
+      namespaces:
+        media:
+          toNamespaces:
+            - namespace: dns
+              ports: [53]
+            - namespace: dns
+              ports: [853]
+              podSelector:
+                matchLabels:
+                  app: resolver
+    asserts:
+      - equal:
+          path: spec.podSelector
+          value: {}
+        documentSelector:
+          path: metadata.name
+          value: allow-to-ns-dns
+      - equal:
+          path: spec.podSelector.matchLabels.app
+          value: resolver
+        documentSelector:
+          path: metadata.name
+          value: allow-to-ns-dns-1
+
+  - it: narrows traefik egress to the selected backend pods
+    set:
+      namespaces:
+        traefik: {}
+        media:
+          fromTraefik:
+            jellyfin:
+              ports: [8096]
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: jellyfin
+    asserts:
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: jellyfin
+        documentSelector:
+          path: metadata.name
+          value: allow-from-traefik-jellyfin
+      - equal:
+          path: spec.egress[0].to[0].podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: jellyfin
+        documentSelector:
+          path: metadata.name
+          value: allow-to-backend-media-jellyfin
+
+  - it: rejects a misspelled podSelector
+    set:
+      namespaces:
+        media:
+          internet:
+            web:
+              ports: [443]
+              podselector:
+                matchLabels:
+                  app: x
+    asserts:
+      - failedTemplate: {}

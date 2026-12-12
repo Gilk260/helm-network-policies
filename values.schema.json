@@ -1,0 +1,165 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "nodeCIDRs": { "$ref": "#/definitions/cidrList" },
+    "apiServerPort": { "$ref": "#/definitions/port" },
+    "privateCIDRs": { "$ref": "#/definitions/cidrList" },
+    "traefik": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "namespace": { "$ref": "#/definitions/name" },
+        "selector": { "$ref": "#/definitions/labels" }
+      }
+    },
+    "monitoring": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "namespace": { "$ref": "#/definitions/name" }
+      }
+    },
+    "namespaces": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/definitions/name" },
+      "additionalProperties": { "$ref": "#/definitions/namespace" }
+    }
+  },
+  "definitions": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+      "maxLength": 63
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "ports": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/port" }
+    },
+    "protocol": {
+      "type": "string",
+      "enum": ["TCP", "UDP", "SCTP"]
+    },
+    "cidrList": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "cidrs": {
+      "description": "A list of CIDRs, or the name of a top-level list such as nodeCIDRs.",
+      "oneOf": [
+        { "$ref": "#/definitions/cidrList" },
+        { "type": "string", "enum": ["nodeCIDRs", "privateCIDRs"] }
+      ]
+    },
+    "labels": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "podSelector": {
+      "description": "Label selector of the pods in this namespace the rule applies to. Omitted: every pod of the namespace.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "matchLabels": { "$ref": "#/definitions/labels" },
+        "matchExpressions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key", "operator"],
+            "properties": {
+              "key": { "type": "string" },
+              "operator": { "type": "string", "enum": ["In", "NotIn", "Exists", "DoesNotExist"] },
+              "values": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "portsRule": {
+      "description": "Legacy form: a list of TCP ports for the whole namespace. Map form: named rules, each with optional ports (omitted: every port and protocol), protocol and podSelector.",
+      "oneOf": [
+        { "$ref": "#/definitions/ports" },
+        {
+          "type": "object",
+          "propertyNames": { "$ref": "#/definitions/name" },
+          "additionalProperties": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "properties": {
+              "ports": { "$ref": "#/definitions/ports" },
+              "protocol": { "$ref": "#/definitions/protocol" },
+              "podSelector": { "$ref": "#/definitions/podSelector" }
+            }
+          }
+        }
+      ]
+    },
+    "boolRule": {
+      "description": "Legacy form: true for the whole namespace. Map form: named rules, each with an optional podSelector.",
+      "oneOf": [
+        { "type": "boolean" },
+        {
+          "type": "object",
+          "propertyNames": { "$ref": "#/definitions/name" },
+          "additionalProperties": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "properties": {
+              "podSelector": { "$ref": "#/definitions/podSelector" }
+            }
+          }
+        }
+      ]
+    },
+    "namespaceRules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["namespace", "ports"],
+        "properties": {
+          "namespace": { "$ref": "#/definitions/name" },
+          "ports": { "$ref": "#/definitions/ports" },
+          "podSelector": { "$ref": "#/definitions/podSelector" }
+        }
+      }
+    },
+    "cidrRules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cidrs", "ports"],
+        "properties": {
+          "cidrs": { "$ref": "#/definitions/cidrs" },
+          "ports": { "$ref": "#/definitions/ports" },
+          "protocol": { "$ref": "#/definitions/protocol" },
+          "podSelector": { "$ref": "#/definitions/podSelector" }
+        }
+      }
+    },
+    "namespace": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "fromTraefik": { "$ref": "#/definitions/portsRule" },
+        "fromNamespaces": { "$ref": "#/definitions/namespaceRules" },
+        "fromAllNamespaces": { "$ref": "#/definitions/portsRule" },
+        "fromNodes": { "$ref": "#/definitions/portsRule" },
+        "fromCIDRs": { "$ref": "#/definitions/cidrRules" },
+        "toNamespaces": { "$ref": "#/definitions/namespaceRules" },
+        "toCIDRs": { "$ref": "#/definitions/cidrRules" },
+        "apiServer": { "$ref": "#/definitions/boolRule" },
+        "internet": { "$ref": "#/definitions/portsRule" },
+        "allClusterEgress": { "$ref": "#/definitions/boolRule" }
+      }
+    }
+  }
+}
