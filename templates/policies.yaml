@@ -82,15 +82,15 @@ spec:
       ports:
         - protocol: TCP
           port: 8089
-{{- if $cfg.fromTraefik }}
+{{- range $r := include "netpol.rules" $cfg.fromTraefik | fromYamlArray }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-from-traefik
+  name: allow-from-traefik{{ $r.suffix }}
   namespace: {{ $ns }}
 spec:
-  podSelector: {}
+  podSelector:{{ include "netpol.podSelector" $r.podSelector }}
   policyTypes:
     - Ingress
   ingress:
@@ -99,52 +99,56 @@ spec:
           podSelector:
             matchLabels:
               {{- toYaml $root.Values.traefik.selector | nindent 14 }}
+      {{- if $r.ports }}
       ports:
-        {{- include "netpol.ports" (list $cfg.fromTraefik) | indent 8 }}
+        {{- include "netpol.ports" (list $r.ports $r.protocol) | indent 8 }}
+      {{- end }}
 {{- end }}
-{{- range $cfg.fromNamespaces }}
+{{- range $i, $r := $cfg.fromNamespaces }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-from-ns-{{ .namespace }}
+  name: {{ include "netpol.itemName" (list (printf "allow-from-ns-%s" $r.namespace) $i $r) }}
   namespace: {{ $ns }}
 spec:
-  podSelector: {}
+  podSelector:{{ include "netpol.podSelector" $r.podSelector }}
   policyTypes:
     - Ingress
   ingress:
     - from:
-        - {{- include "netpol.nsSelector" .namespace | nindent 10 }}
+        - {{- include "netpol.nsSelector" $r.namespace | nindent 10 }}
       ports:
-        {{- include "netpol.ports" (list .ports) | indent 8 }}
+        {{- include "netpol.ports" (list $r.ports) | indent 8 }}
 {{- end }}
-{{- if $cfg.fromAllNamespaces }}
+{{- range $r := include "netpol.rules" $cfg.fromAllNamespaces | fromYamlArray }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-from-all-namespaces
+  name: allow-from-all-namespaces{{ $r.suffix }}
   namespace: {{ $ns }}
 spec:
-  podSelector: {}
+  podSelector:{{ include "netpol.podSelector" $r.podSelector }}
   policyTypes:
     - Ingress
   ingress:
     - from:
         - namespaceSelector: {}
+      {{- if $r.ports }}
       ports:
-        {{- include "netpol.ports" (list $cfg.fromAllNamespaces) | indent 8 }}
+        {{- include "netpol.ports" (list $r.ports $r.protocol) | indent 8 }}
+      {{- end }}
 {{- end }}
-{{- if $cfg.fromNodes }}
+{{- range $r := include "netpol.rules" $cfg.fromNodes | fromYamlArray }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-webhooks-from-apiserver
+  name: allow-webhooks-from-apiserver{{ $r.suffix }}
   namespace: {{ $ns }}
 spec:
-  podSelector: {}
+  podSelector:{{ include "netpol.podSelector" $r.podSelector }}
   policyTypes:
     - Ingress
   ingress:
@@ -153,8 +157,10 @@ spec:
         - ipBlock:
             cidr: {{ . }}
         {{- end }}
+      {{- if $r.ports }}
       ports:
-        {{- include "netpol.ports" (list $cfg.fromNodes) | indent 8 }}
+        {{- include "netpol.ports" (list $r.ports $r.protocol) | indent 8 }}
+      {{- end }}
 {{- end }}
 {{- range $i, $r := $cfg.fromCIDRs }}
 ---
@@ -164,7 +170,7 @@ metadata:
   name: allow-from-cidrs-{{ $i }}
   namespace: {{ $ns }}
 spec:
-  podSelector: {}
+  podSelector:{{ include "netpol.podSelector" $r.podSelector }}
   policyTypes:
     - Ingress
   ingress:
@@ -176,22 +182,22 @@ spec:
       ports:
         {{- include "netpol.ports" (list $r.ports $r.protocol) | indent 8 }}
 {{- end }}
-{{- range $cfg.toNamespaces }}
+{{- range $i, $r := $cfg.toNamespaces }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-to-ns-{{ .namespace }}
+  name: {{ include "netpol.itemName" (list (printf "allow-to-ns-%s" $r.namespace) $i $r) }}
   namespace: {{ $ns }}
 spec:
-  podSelector: {}
+  podSelector:{{ include "netpol.podSelector" $r.podSelector }}
   policyTypes:
     - Egress
   egress:
     - to:
-        - {{- include "netpol.nsSelector" .namespace | nindent 10 }}
+        - {{- include "netpol.nsSelector" $r.namespace | nindent 10 }}
       ports:
-        {{- include "netpol.ports" (list .ports) | indent 8 }}
+        {{- include "netpol.ports" (list $r.ports) | indent 8 }}
 {{- end }}
 {{- range $i, $r := $cfg.toCIDRs }}
 ---
@@ -201,7 +207,7 @@ metadata:
   name: allow-to-cidrs-{{ $i }}
   namespace: {{ $ns }}
 spec:
-  podSelector: {}
+  podSelector:{{ include "netpol.podSelector" $r.podSelector }}
   policyTypes:
     - Egress
   egress:
@@ -213,15 +219,15 @@ spec:
       ports:
         {{- include "netpol.ports" (list $r.ports $r.protocol) | indent 8 }}
 {{- end }}
-{{- if $cfg.apiServer }}
+{{- range $r := include "netpol.rules" $cfg.apiServer | fromYamlArray }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-to-apiserver
+  name: allow-to-apiserver{{ $r.suffix }}
   namespace: {{ $ns }}
 spec:
-  podSelector: {}
+  podSelector:{{ include "netpol.podSelector" $r.podSelector }}
   policyTypes:
     - Egress
   egress:
@@ -234,15 +240,15 @@ spec:
         - protocol: TCP
           port: {{ $root.Values.apiServerPort }}
 {{- end }}
-{{- if $cfg.internet }}
+{{- range $r := include "netpol.rules" $cfg.internet | fromYamlArray }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-to-internet
+  name: allow-to-internet{{ $r.suffix }}
   namespace: {{ $ns }}
 spec:
-  podSelector: {}
+  podSelector:{{ include "netpol.podSelector" $r.podSelector }}
   policyTypes:
     - Egress
   egress:
@@ -251,22 +257,24 @@ spec:
             cidr: 0.0.0.0/0
             except:
               {{- toYaml $root.Values.privateCIDRs | nindent 14 }}
+      {{- if $r.ports }}
       ports:
-        {{- include "netpol.ports" (list $cfg.internet) | indent 8 }}
-        {{- if has "53" (toStrings $cfg.internet) }}
+        {{- include "netpol.ports" (list $r.ports $r.protocol) | indent 8 }}
+        {{- if and (has "53" (toStrings $r.ports)) (ne ($r.protocol | default "TCP") "UDP") }}
         - protocol: UDP
           port: 53
         {{- end }}
+      {{- end }}
 {{- end }}
-{{- if $cfg.allClusterEgress }}
+{{- range $r := include "netpol.rules" $cfg.allClusterEgress | fromYamlArray }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-to-all-pods
+  name: allow-to-all-pods{{ $r.suffix }}
   namespace: {{ $ns }}
 spec:
-  podSelector: {}
+  podSelector:{{ include "netpol.podSelector" $r.podSelector }}
   policyTypes:
     - Egress
   egress:
@@ -275,12 +283,12 @@ spec:
 {{- end }}
 {{- if eq $ns $traefikNs }}
 {{- range $backendNs, $backendCfg := $root.Values.namespaces }}
-{{- if and $backendCfg $backendCfg.fromTraefik }}
+{{- range $r := include "netpol.rules" ($backendCfg | default dict).fromTraefik | fromYamlArray }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-to-backend-{{ $backendNs }}
+  name: allow-to-backend-{{ $backendNs }}{{ $r.suffix }}
   namespace: {{ $ns }}
 spec:
   podSelector:
@@ -291,8 +299,14 @@ spec:
   egress:
     - to:
         - {{- include "netpol.nsSelector" $backendNs | nindent 10 }}
+          {{- with $r.podSelector }}
+          podSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- if $r.ports }}
       ports:
-        {{- include "netpol.ports" (list $backendCfg.fromTraefik) | indent 8 }}
+        {{- include "netpol.ports" (list $r.ports $r.protocol) | indent 8 }}
+      {{- end }}
 {{- end }}
 {{- end }}
 ---

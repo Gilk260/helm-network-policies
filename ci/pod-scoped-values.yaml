@@ -1,0 +1,34 @@
+nodeCIDRs:
+  - 192.168.1.10/32
+namespaces:
+  traefik: {}
+  media:
+    fromTraefik:
+      jellyfin:
+        ports: [8096]
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: jellyfin
+    internet:
+      web:
+        ports: [80, 443]
+        podSelector:
+          matchExpressions:
+            - key: app.kubernetes.io/name
+              operator: NotIn
+              values: [qbittorrent]
+      i2p:
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: qbittorrent
+    apiServer:
+      jellyfin:
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: jellyfin
+    toNamespaces:
+      - namespace: traefik
+        ports: [8443]
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: jellyfin
